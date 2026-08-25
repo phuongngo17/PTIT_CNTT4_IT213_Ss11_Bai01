@@ -1,0 +1,90 @@
+# IMPORTANT:
+# This file intentionally follows the assignment's requested 3-service shape.
+# For current Langfuse v4, the official self-hosted stack additionally requires
+# Redis/Valkey and S3-compatible object storage (e.g. MinIO), plus worker/web separation.
+# See README.md for the production/current compose note.
+#
+# This 3-service lab compose is suitable only for a legacy/teaching deployment
+# where the selected Langfuse image supports PostgreSQL + ClickHouse directly.
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: rikkeipay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - langfuse_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.12
+    container_name: rikkeipay-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+
+  langfuse-server:
+    image: langfuse/langfuse:3
+    container_name: rikkeipay-langfuse
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/langfuse
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: change-me-nextauth-secret
+      SALT: change-me-salt
+      ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+      LANGFUSE_INIT_ORG_ID: rikkeipay-org
+      LANGFUSE_INIT_ORG_NAME: RikkeiPay
+      LANGFUSE_INIT_PROJECT_ID: rikkeipay-assistant
+      LANGFUSE_INIT_PROJECT_NAME: RikkeiPay Assistant
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-demo
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-demo
+      LANGFUSE_INIT_USER_EMAIL: admin@example.local
+      LANGFUSE_INIT_USER_NAME: RikkeiPay Admin
+      LANGFUSE_INIT_USER_PASSWORD: ChangeMe123!
+
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  langfuse_postgres_data:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:

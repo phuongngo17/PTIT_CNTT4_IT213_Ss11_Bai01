@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: rikkeipay-assistant-tracing
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4o-mini}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+# Langfuse OTLP over HTTP/protobuf.
+# Langfuse >= 3.22 supports the local OTLP endpoint below.
+langfuse:
+  otel:
+    endpoint: ${LANGFUSE_OTEL_ENDPOINT:http://localhost:3000/api/public/otel/v1/traces}
+    public-key: ${LANGFUSE_PUBLIC_KEY:pk-lf-demo}
+    secret-key: ${LANGFUSE_SECRET_KEY:sk-lf-demo}
+    ingestion-version: "4"
+
+    # Defensive BatchSpanProcessor settings.
+    # Full queue => span is dropped rather than blocking the request thread.
+    batch:
+      max-queue-size: ${OTEL_BSP_MAX_QUEUE_SIZE:2048}
+      schedule-delay-ms: ${OTEL_BSP_SCHEDULE_DELAY_MS:5000}
+      max-export-batch-size: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:512}
+      export-timeout-ms: ${OTEL_BSP_EXPORT_TIMEOUT_MS:30000}
